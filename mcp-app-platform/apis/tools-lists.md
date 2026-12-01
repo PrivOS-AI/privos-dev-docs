@@ -922,6 +922,7 @@ Change a custom field definition in place. Only the properties present in `data`
 | `data.options`       | array  | No       | Replaces the whole option list: `[{ _id?, value, color? }]`                |
 | `data.order`         | number | No       | Position among the list's fields                                           |
 | `data.displayFormat` | object | No       | Display format config                                                      |
+| `data.description`   | string | No       | What the field holds, at most 400 characters; stored as a draft for a room owner to approve, never over an approved one; an empty string removes a draft ([List Definitions](../../agent-system/list-definitions.md)) |
 
 Changing the type keeps stored item values as they are and does not convert them (an app moving a SELECT of codes to
 TEXT keeps every value). A `null` property counts as not sent. Option ids must be unique within the field. Sending `options` replaces every option; to change one option while

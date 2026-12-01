@@ -24,10 +24,10 @@ The `mcpapp.db.*` tools give apps a relational database with schema registration
 ## Data Scope: Global vs Room
 
 Every collection is registered with a scope, which decides the physical
-collection name the hub stores it under
-(`apps/meteor/server/services/mcp-app-db-schema-registry.ts:41-43`). The scope is
-fixed at registration time; `scope` accepts `global` or `room` and defaults to
-`global` (`mcp-tool-handlers-db-schema.ts:18,57`).
+collection name the hub stores it under (`resolveCollectionName` in
+`apps/meteor/server/services/mcp-app-db-schema-registry.ts`). The scope is fixed at
+registration time; `scope` accepts `global` or `room` and defaults to `global`
+(`mcpapp.db.registerCollection` in `mcp-tool-handlers-db-schema.ts`).
 
 | Scope | Collection name | Use case |
 |-------|-----------------|----------|
@@ -62,6 +62,8 @@ Register a new collection with schema definition.
 | `scope` | enum | No | `'global'` (default) or `'room'` |
 | `fields` | array | Yes | Field definitions (see below) |
 | `indexes` | array | No | Index definitions |
+| `description` | string | No | What the collection holds, at most 400 characters ([Definitions for the assistant](#definitions-for-the-assistant)) |
+| `measures` | array | No | At most 20 named computations ([Definitions for the assistant](#definitions-for-the-assistant)) |
 
 **Field definition:**
 
@@ -75,6 +77,7 @@ Register a new collection with schema definition.
 | `min` / `max` | number | Number range |
 | `refCollection` | string | Target collection for references |
 | `onDelete` | enum | `cascade`, `set-null`, `restrict`, `no-action` |
+| `description` | string | What the field means, at most 400 characters |
 
 #### Example
 
@@ -105,6 +108,9 @@ Update field definitions (bumps version, uses `validationLevel: 'moderate'`).
 | `collection` | string | Yes |
 | `fields` | array | Yes |
 
+The collection description and the measures stay; a measure that no longer fits the new fields is dropped. A field
+sent without a description, or with an empty one, keeps the description of the field of the same name.
+
 ### `mcpapp.db.getSchema` / `mcpapp.db.listCollections`
 
 | | |
@@ -120,6 +126,71 @@ Drops the MongoDB collection and removes the schema document.
 | | |
 |---|---|
 | **Scope** | `db:schema:write` |
+
+---
+
+## Definitions for the assistant
+
+An app may declare what a collection holds, what each field means, and named measures, so the Universal Assistant reads
+the meaning before it computes and can run a measure by name ([Universal Assistant API](../../agent-system/assistant-api.md):
+`schema` on `query-app-data` and `aggregate-app-data`, `aggregate-app-data` with `measure`, `resolve-term`). Declared
+definitions are the app's own word: no person reviews them, and the assistant marks them `declaredBy: 'app'`. It reads
+them only while `Universal_Bot_Data_Definitions_Enabled` is on, and only for a room-scoped collection of an app
+installed in that room. Definitions of a List are a different contract, approved by people
+([List definitions](../../agent-system/list-definitions.md)).
+
+**Measure:**
+
+| Property | Required | Rule |
+|---|---|---|
+| `name` | Yes | 1 to 80 characters, unique in the collection ignoring case |
+| `synonyms` | No | At most 10, each at most 60 characters; repeats (case ignored) are dropped |
+| `description` | No | At most 600 characters |
+| `op` | Yes | `count`, `sum`, `avg`, `min`, `max` |
+| `field` | For `sum`, `avg`, `min`, `max` | `sum` and `avg`: a `number` field. `min` and `max`: a `number` or `date` field, or `_createdAt` / `_updatedAt`. `count` takes none |
+| `where` | No | At most 5 clauses `{ field, op, value }` with a where-clause operator; an array value for `in`, `not-in`, `array-contains-any`; on an `enum` field every value must be one of the enum |
+| `groupBy` | No | A field of the collection |
+
+Field names are the collection's own or the system fields `_id`, `_createdAt`, `_updatedAt`, `_deletedAt`. Every text
+(collection and field descriptions, measure names, synonyms and descriptions) is stored as one paragraph: line breaks
+become spaces, control characters and invisible characters (Unicode format, private-use and unassigned code points) are
+removed, and spaces collapse; lengths are checked after that. A registration that breaks a rule fails with an error
+naming the measure and the rule, for example `Measure "Revenue": "sum" needs a number field`.
+
+```json
+{
+  "collection": "deals",
+  "scope": "room",
+  "description": "One record per sales deal of this room.",
+  "fields": [
+    { "name": "amount", "type": "number", "description": "Deal value in EUR before tax." },
+    { "name": "stage", "type": "string", "enum": ["open", "won", "lost"] },
+    { "name": "region", "type": "string" }
+  ],
+  "measures": [
+    {
+      "name": "Revenue",
+      "synonyms": ["turnover"],
+      "description": "Sum of amount over won deals.",
+      "op": "sum",
+      "field": "amount",
+      "where": [{ "field": "stage", "op": "==", "value": "won" }],
+      "groupBy": "region"
+    }
+  ]
+}
+```
+
+**After registration.** `mcpapp.db.getSchema` returns the definitions with the schema. `mcpapp.db.updateSchema` and the
+migrations of `mcpapp.db.runMigrations` take no collection description or measures and keep them:
+
+- `updateSchema` drops a measure that no longer fits the new fields and keeps each field's description by name (see
+  [`mcpapp.db.updateSchema`](#mcpappdbupdateschema)); a description sent with a field is checked and stored.
+- `renameField` keeps the field's description and renames the field in every measure; `removeField` drops the measures
+  that use the removed field; `addField` checks the new field's description.
+
+The rules live in `normalizeAppDbDefinitions` and `measuresFittingFields`
+(`apps/meteor/server/services/mcp-app-db-schema-registry.ts`) and in `mcp-app-db-migration-runner.ts`.
 
 ---
 
@@ -563,4 +634,6 @@ await db.registerCollection('poll_votes', [
 | Populate fields per call | 5 |
 | Populate records per call | 1,000 |
 | Collection name length | 1–64 chars |
+| Collection and field description | 400 chars |
+| Declared measures per collection | 20 |
 | Reference populate depth | 1 level (no recursive) |
