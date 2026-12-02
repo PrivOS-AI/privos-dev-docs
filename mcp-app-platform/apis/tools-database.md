@@ -103,13 +103,17 @@ Update field definitions (bumps version, uses `validationLevel: 'moderate'`).
 |---|---|
 | **Scope** | `db:schema:write` |
 
-| Arg | Type | Required |
-|-----|------|----------|
-| `collection` | string | Yes |
-| `fields` | array | Yes |
+| Arg | Type | Required | Description |
+|-----|------|----------|-------------|
+| `collection` | string | Yes | |
+| `fields` | array | Yes | Field definitions, each with an optional `description` |
+| `description` | string | No | The collection description |
+| `measures` | array | No | The declared measures |
 
-The collection description and the measures stay; a measure that no longer fits the new fields is dropped. A field
-sent without a description, or with an empty one, keeps the description of the field of the same name.
+While `Universal_Bot_Data_Definitions_Enabled` is on, a definition that is sent (the collection `description`,
+`measures`, a field's `description`) is checked as at registration and replaces the stored one; an empty one (`''`,
+`[]`) clears it; one that is absent or `null` keeps the stored one. A kept measure that no longer fits the new fields is
+dropped. While the switch is off only the fields are replaced, as before definitions existed.
 
 ### `mcpapp.db.getSchema` / `mcpapp.db.listCollections`
 
@@ -134,9 +138,12 @@ Drops the MongoDB collection and removes the schema document.
 An app may declare what a collection holds, what each field means, and named measures, so the Universal Assistant reads
 the meaning before it computes and can run a measure by name ([Universal Assistant API](../../agent-system/assistant-api.md):
 `schema` on `query-app-data` and `aggregate-app-data`, `aggregate-app-data` with `measure`, `resolve-term`). Declared
-definitions are the app's own word: no person reviews them, and the assistant marks them `declaredBy: 'app'`. It reads
-them only while `Universal_Bot_Data_Definitions_Enabled` is on, and only for a room-scoped collection of an app
-installed in that room. Definitions of a List are a different contract, approved by people
+definitions are the app's own word: no person reviews them, and the assistant marks them `declaredBy: 'app'` (and
+`approved: false` in `resolve-term`). They are checked and stored only while `Universal_Bot_Data_Definitions_Enabled` is
+on; with it off, `registerCollection` and `updateSchema` behave as before definitions existed and the assistant is served
+nothing. The assistant reads them only for a room-scoped collection of an app with a live installation in that room, and
+serves only what passes the rules below when it is read: a stored definition that fails them (stored while the switch
+was off, or no longer fitting the fields) is left out. Definitions of a List are a different contract, approved by people
 ([List definitions](../../agent-system/list-definitions.md)).
 
 **Measure:**
@@ -148,13 +155,13 @@ installed in that room. Definitions of a List are a different contract, approved
 | `description` | No | At most 600 characters |
 | `op` | Yes | `count`, `sum`, `avg`, `min`, `max` |
 | `field` | For `sum`, `avg`, `min`, `max` | `sum` and `avg`: a `number` field. `min` and `max`: a `number` or `date` field, or `_createdAt` / `_updatedAt`. `count` takes none |
-| `where` | No | At most 5 clauses `{ field, op, value }` with a where-clause operator; an array value for `in`, `not-in`, `array-contains-any`; on an `enum` field every value must be one of the enum |
+| `where` | No | At most 5 clauses `{ field, op, value }` with a where-clause operator; an array value for `in`, `not-in`, `array-contains-any`. A value is a string (at most 200 characters, normalised like every text), a number, a boolean or `null`, or an array of at most 50 of them; objects are refused. On an `enum` field every value must be one of the enum |
 | `groupBy` | No | A field of the collection |
 
 Field names are the collection's own or the system fields `_id`, `_createdAt`, `_updatedAt`, `_deletedAt`. Every text
 (collection and field descriptions, measure names, synonyms and descriptions) is stored as one paragraph: line breaks
 become spaces, control characters and invisible characters (Unicode format, private-use and unassigned code points) are
-removed, and spaces collapse; lengths are checked after that. A registration that breaks a rule fails with an error
+removed, and spaces collapse; lengths are checked after that. A registration or schema update that breaks a rule fails with an error
 naming the measure and the rule, for example `Measure "Revenue": "sum" needs a number field`.
 
 ```json
@@ -181,15 +188,13 @@ naming the measure and the rule, for example `Measure "Revenue": "sum" needs a n
 }
 ```
 
-**After registration.** `mcpapp.db.getSchema` returns the definitions with the schema. `mcpapp.db.updateSchema` and the
-migrations of `mcpapp.db.runMigrations` take no collection description or measures and keep them:
+**After registration.** `mcpapp.db.getSchema` returns the definitions with the schema.
+[`mcpapp.db.updateSchema`](#mcpappdbupdateschema) replaces, clears or keeps each of them. The migrations of
+`mcpapp.db.runMigrations` take no collection description or measures and keep them: `renameField` keeps the field's
+description and renames the field in every measure; `removeField` drops the measures that use the removed field;
+`addField` checks the new field's description while the switch is on.
 
-- `updateSchema` drops a measure that no longer fits the new fields and keeps each field's description by name (see
-  [`mcpapp.db.updateSchema`](#mcpappdbupdateschema)); a description sent with a field is checked and stored.
-- `renameField` keeps the field's description and renames the field in every measure; `removeField` drops the measures
-  that use the removed field; `addField` checks the new field's description.
-
-The rules live in `normalizeAppDbDefinitions` and `measuresFittingFields`
+The rules live in `normalizeAppDbDefinitions`, `measuresFittingFields` and `servedAppDbDefinitions`
 (`apps/meteor/server/services/mcp-app-db-schema-registry.ts`) and in `mcp-app-db-migration-runner.ts`.
 
 ---

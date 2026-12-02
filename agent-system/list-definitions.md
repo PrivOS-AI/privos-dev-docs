@@ -1,7 +1,8 @@
 # List Definitions: Field Descriptions and Measures
 
 A list field can carry a **description** (what it holds) and a list can carry named **measures** (a business number and
-how to compute it). Agents draft them; a room owner approves them by saving them. The Universal Assistant serves only
+how to compute it). Agents draft them; a person with the room-owner check (owner, admin or leader of the room, or
+either participant of a direct message) approves them by saving them. The Universal Assistant serves only
 approved definitions: it reads field descriptions in `get-list`, runs an approved measure by name, and finds the
 definition behind a business word with `resolve-term` ([Universal Assistant API](./assistant-api.md)). The rules live in
 `apps/meteor/server/lib/list-definitions.ts`; the types in `server/core-typings/IList.ts`.
@@ -51,7 +52,7 @@ field, and `count` takes none.
 
 | Writer | Result |
 |---|---|
-| A person (`type: 'user'`) who passes the owner check of the list: a room owner, admin or leader, or any participant of a direct message. The workspace admin role alone does not count | Approved |
+| A person (`type: 'user'`) who passes the existing room-owner check of the list: owner, admin or leader of the room, or either participant of a direct message. The workspace admin role alone does not count | Approved |
 | A moderator adding a field with a description (`lists.fields.create`) | Draft |
 | A bot or an app, through any route, also one that holds the owner check; every room bot route and MCP tool | Draft |
 

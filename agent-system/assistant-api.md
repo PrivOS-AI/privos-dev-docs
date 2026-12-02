@@ -23,7 +23,7 @@ lookup, and the two switches that change them. The route list and parameters are
 | The hub computes every number | An agent that adds up 25 returned rows reports a wrong total with confidence. The hub counts what the reader may see and says when it cannot |
 | A reply says what it covered | "Not found" is only true for what was searched. Searches report the rooms and lists they covered, knowledge search how many rooms have indexed content |
 | A read echoes the filter and cursor it honoured (`applied`) | The hub ignores query parameters it does not know, so a newer skill on an older hub must be able to tell a filtered reply from an unfiltered one |
-| Definitions are approved by people | A business word ("revenue", "active customer") must map to the meaning a room owner agreed, never to a guess an agent wrote. Agents only draft ([List definitions](./list-definitions.md)) |
+| Definitions are approved by people | A business word ("revenue", "active customer") must map to the meaning a person with the room-owner check (owner, admin or leader of the room, either participant of a DM) approved, never to a guess an agent wrote. Agents only draft ([List definitions](./list-definitions.md)) |
 | Both switches default to off | A tenant keeps the earlier replies until it opts in, and turning a switch off restores them at once |
 
 ## Callers and surfaces
@@ -133,7 +133,8 @@ With grounded reads on:
   offset }`, and `hint` when a filtered read matched nothing.
 
 With definitions on the reply carries `schema`: `{ description, fields: [{ name, type, enum?, description? }], measures }`,
-the collection description and the measures its app declared, each measure marked `declaredBy: 'app'`
+the collection description and the measures its app declared, each measure marked `declaredBy: 'app'`. Only
+definitions that pass the declaration rules when read are served; one that fails them is left out
 ([Database tools](../mcp-app-platform/apis/tools-database.md#definitions-for-the-assistant)).
 
 ## Knowledge search
@@ -200,8 +201,8 @@ with `op`, `field` or `groupBy`. A list measure runs only when it is approved an
 measure and an unknown name all answer `measure-unavailable` with the names that can run. It runs with the read defaults
 and the same name translation as a direct ask, so both count the same items. A caller filter may only narrow it: field
 conditions are added, any other key must agree with the measure's, and `archived` or `parentId` are refused unless the
-measure sets them (`invalid-filter`). An app measure is found by name among those the app declared and is checked
-against the collection's current fields; a caller `where` is added to its conditions.
+measure sets them (`invalid-filter`). An app measure is found by name among the declared measures that pass the declaration rules
+and fit the collection's current fields; a caller `where` is added to its conditions.
 
 ## Hints
 
@@ -226,13 +227,16 @@ ignored, in a candidate's names or its description:
 - list measures (approved only: name, synonyms, description), fields (name, and the description when approved), lists
   (name, description), over the lists `search-list-items` would cover, with its bounds and its list access check;
 - on the private surface, and never for an app agent: the room-scoped collections, fields and measures declared by the
-  active apps installed in the searched rooms, at most 25 collections.
+  active apps with a live installation (not removed or uninstalled) in the searched rooms, at most 25 collections. Only
+  declared definitions that pass the declaration rules are matched.
 
 The reply holds at most 10 `hits`, measures first, then fields, then lists and collections; within a kind a match on a
 name or synonym comes before one on a description. Each hit has `kind` (`measure`, `app-measure`, `field`, `app-field`,
-`list`, `app-collection`), `title`, `description`, `room: { id, name }`, and `list: { id, name }` or
-`app: { appId, collection }`. Measures add `measure` (the name to pass as `measure`), `synonyms` and `op`; app hits add
-`declaredBy: 'app'`; a list measure that no longer fits its list adds `stale: true`. `total` counts every hit found before
+`list`, `app-collection`), `title`, `description`, `room: { id, name }`, `approved`, and `list: { id, name }` or
+`app: { appId, collection }`. `approved` is `true` only for an approved list measure and for a field whose description
+was approved; a field found by its name alone (`description: null`), a list (its description is never reviewed) and
+every app hit are `approved: false`. Measures add `measure` (the name to pass as `measure`), `synonyms` and `op`; app
+hits add `declaredBy: 'app'`; a list measure that no longer fits its list adds `stale: true`. `total` counts every hit found before
 the cut, `truncated` is set when hits or the scope were cut, and `scope` is
 `{ roomsSearched, roomsTotal, listsSearched, listsTotal, appCollectionsSearched, appCollectionsTotal, matchedOn }`. Two
 lists that answer the same word give two hits: the caller chooses.
