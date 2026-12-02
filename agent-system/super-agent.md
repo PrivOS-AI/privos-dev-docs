@@ -361,8 +361,8 @@ Source: `app/api/server/v1/agents-super-agent-owner-read.ts`, `server/services/s
 ## Managing the owner's agents
 
 > **Status:** on `develop` after hub PR [#814](https://github.com/PrivOS-AI/privos-hub/pull/814) and sandbox PR
-> [#433](https://github.com/PrivOS-AI/privos-sandbox/pull/433) merge; not released. Off for every super agent until its
-> owner switches it on.
+> [#433](https://github.com/PrivOS-AI/privos-sandbox/pull/433) merge; not released. On for every super agent: there is
+> no owner switch. Every change still waits for the owner's click on its card.
 
 A super agent may propose to create, edit, delete or restore one of its owner's agents, or to add one to an agent team.
 It never changes another agent itself. The hub stores each proposal as a request, posts a card for it in the agent room,
@@ -373,19 +373,15 @@ An **owner's agent** is an agent bot (`customFields.isAgentBot`) whose creator (
 target: the Universal Assistant, an installation bot, a flagged super agent, the calling super agent, and an agent in a
 pending or running team handover.
 
-**The switch.** "Let this agent propose changes to my agents" in Agent settings of the agent room, or
-`POST /v1/bots.superAgent.agentManagement.set { botId, enabled }` (`app/api/server/v1/bots-super-agent.ts`). It is
-stored as `agentManagement { enabled, setBy, setAt }` on the state document; absent means off. Only the principal turns
-it on; the principal or a `manage-super-agents` holder turns it off; the bot itself is always refused. The write happens
-only while the stored principal is the one the route checked, otherwise the answer is `error-super-agent-changed`.
-Clearing the flag and the team handover that swaps the principal remove the switch in the same write, so a new owner
-starts from off; setting a flag that is already on keeps it. Turning the switch off, clearing the flag and the handover
-void every pending request and close its card. The switch-on audit row is written before the switch, the switch-off row
-after.
+**No owner switch.** Every super agent may propose; the owner's click on each card is the control. An earlier build
+had a per-agent switch ("Let this agent propose changes to my agents", `bots.superAgent.agentManagement.set`); the route
+and the toggle are gone, and an `agentManagement` field left on a state document is ignored. Clearing the flag and the
+team handover that swaps the principal void every pending request and close its card. A proposal stored while one of
+them happens is voided at once and answered with `error-super-agent-changed`.
 
 **Routes** (`app/api/server/v1/agents-super-agent-agent-changes.ts`). All five accept only a bot whose session binding is
 its own agent room (else 403), whose super-agent state is live (flag set, kill switch released, principal an active
-person; else `error-super-agent-inactive`) and whose owner switch is on (else `error-agent-management-off`). The three
+person; else `error-super-agent-inactive`). The three
 GET routes are on the Universal Assistant's never-list. No answer carries a token, a key or `customFields`.
 
 | Route | Returns |
@@ -447,7 +443,7 @@ danger style) and Deny. Labels are the `SuperAgent_Agent_Change_*` i18n keys; la
 principal's click counts; the bot, an admin and other room members are refused, and every refusal that leaves the
 request pending keeps the buttons. Deny settles the request at once. Approve checks, before anything is written: the card
 is unedited and holds the stored text (else void `card-changed`); the request has not expired; the flag, the kill
-switch, the owner switch and the principal (else an error, and the owner can press again once that is resolved); the
+switch and the principal (else an error, and the owner can press again once that is resolved); the
 target, team and permission rules; and that the target and the team's CLI login fact are what the card showed (else void
 `target-changed`). It then claims the request (`pending` to `approved`) and writes the `approved` audit row; if that
 row cannot be written the request goes back to `pending`. The card is closed with "Approved by @owner at <time>.
@@ -459,7 +455,7 @@ routes people use: `agents.create` (no runtime, no triggers), `bots.update` with
 live-state checks run again before the apply starts and before the team step of a `create`; a stop found there ends the
 apply with what was done so far. A team step whose CLI login fact changed since the card is skipped: a `create` keeps the
 new agent with a warning, a `team-add` fails with `target-changed`. The result is one more line on the card and an `applied` or `failed` audit row. An `approved` request whose heartbeat is
-older than 5 minutes belongs to a process that is gone; the next list, click, switch-off, flag clear or handover for that
+older than 5 minutes belongs to a process that is gone; the next list, click, flag clear or handover for that
 agent settles it from what exists (`applied`, or `failed` with `interrupted`).
 
 **Deleted agents.** An approved delete first writes a copy of the profile (name, username, bio, purpose, personality,
@@ -485,7 +481,7 @@ Known limits, accepted with the build:
 - An overdue request expires only when the agent next proposes or lists, or when the owner clicks; until then, and
   until the 48-hour purge, it keeps its text. The card message keeps the proposed text, and a restore card the stored
   profile, in the agent room after the request and the copy are gone.
-- An apply that died less than 5 minutes before a switch-off, a flag clear or a handover is not settled by it.
+- An apply that died less than 5 minutes before a flag clear or a handover is not settled by it.
 
 Agent side: the `agent-bot-edit` skill's `bot.js agents` commands
 ([Self-Management Skills](./self-management-skills.md#agent-bot-edit-botjs-agents)). A bot's invite into a team room
@@ -522,7 +518,7 @@ Durable rows in the server events collection (ids and counts only, never message
 | `super-agent.trigger-change` | a trigger of a super agent is added, updated (a prompt restore counts) or removed | the caller |
 | `super-agent.dm-reply` | a DM reply is sent, discarded or superseded, or the mode is switched | owner, bot or system |
 | `super-agent.owner-read` | each owner-rooms or owner-messages call, and each `ownerAgents` call (`details.kind = 'owner-agents'`) | the bot |
-| `super-agent.agent-change` | the owner switch turns on (before) or off (after); a proposal is stored (before); a request is approved (before the apply), denied, expired, voided, applied or failed. `details`: `outcome`, `requestId`, `op`, `targetBotId`, `teamId`, field names and sizes, `ownerTurn`, `sharedSandbox`, `voidReason`, `createdBotId`, `profileCopyId`, `errorCode` (a code, never error text) | owner, admin, bot or system |
+| `super-agent.agent-change` | a proposal is stored (before); a request is approved (before the apply), denied, expired, voided, applied or failed. `details`: `outcome`, `requestId`, `op`, `targetBotId`, `teamId`, field names and sizes, `ownerTurn`, `sharedSandbox`, `voidReason`, `createdBotId`, `profileCopyId`, `errorCode` (a code, never error text) | owner, admin, bot or system |
 
 Declared in `packages/core-typings/src/ServerAudit/IAuditSuperAgentEvent.ts` (hub). Query recipe: the ops runbook.
 
@@ -540,10 +536,9 @@ Declared in `packages/core-typings/src/ServerAudit/IAuditSuperAgentEvent.ts` (hu
 | Room cron rule | `server/services/super-agent/super-agent-room-cron.ts` |
 | DM reply | `server/services/super-agent/dm-reply-drafts.ts` |
 | Owner reads | `server/services/super-agent/super-agent-owner-read.ts`, `app/api/server/v1/agents-super-agent-owner-read.ts` |
-| Agent changes: routes, switch | `app/api/server/v1/agents-super-agent-agent-changes.ts`, `app/api/server/v1/bots-super-agent.ts` (`bots.superAgent.agentManagement.set`) |
+| Agent changes: routes | `app/api/server/v1/agents-super-agent-agent-changes.ts` |
 | Agent changes: rules, card, decision and apply | `server/services/super-agent/agent-change-validate.ts`, `agent-change-requests.ts`, `agent-change-card.ts`, `agent-change-decide.ts` |
 | Agent changes: stored requests and profile copies | `server/models/SuperAgentAgentChange.ts`, `server/models/SuperAgentDeletedAgentProfile.ts` |
-| Agent changes: the owner's switch in Agent settings | `client/views/room/agent-settings/super-agent-agent-management-toggle.tsx` |
 | Roster on a bot's invite | `server/services/a2a/a2a-teams.ts` (`rosterOnTeamJoin`) |
 
 ## Rejected concepts
@@ -559,7 +554,7 @@ Ideas that were weighed and deliberately not built. Re-open one only with new ev
 | Owner-editable platform prompt blocks, with a diff when the platform text changes | The hub injects the platform blocks and they cannot be overridden; the owner's own text lives in `MEMORY.md` and the profile, so there is nothing to diff |
 | A separate supervision panel | The [Agents page](./agents-page.md) already shows agents, teams, routines and activity, and its Activity tab opens with what needs the owner |
 | A mode in which a super agent changes the owner's agents without the owner's click (a workspace role for the bot, the existing routes accepting it as caller, or "act, then report") | One injected turn could then create, delete or rewrite every agent of the owner with no person involved, and agents created by the bot would not belong to the owner. A proposal costs the attacker at most a card the owner must still approve ([Managing the owner's agents](#managing-the-owners-agents)) |
-| Agent-change routes outside the open `agents.` prefix, added only to a flagged agent's egress catalog | A second layer, but a shipped skill may not depend on a route that only a flagged bot can call, so it would need a CLI release and a third repository. The hub gate (agent-room session, live state, owner switch) is the one that already protects DM replies |
+| Agent-change routes outside the open `agents.` prefix, added only to a flagged agent's egress catalog | A second layer, but a shipped skill may not depend on a route that only a flagged bot can call, so it would need a CLI release and a third repository. The hub gate (agent-room session, live state) is the one that already protects DM replies |
 | Waking the agent after a decision through an await with a deadline | An ignored or voided proposal would start a model turn a day later that the owner did not start, and the await's callback secret could reach the VM. The closed card and `agentChanges.list` carry the result |
 | Locking the agent-change card with the bot-to-bot marker (`privosMetadata.a2a`) | The marker changes how many consumers treat a message and blocks the shared card-closing helper, for no gain over checking that the card text equals the stored text at the click |
 
