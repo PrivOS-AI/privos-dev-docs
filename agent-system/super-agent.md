@@ -78,9 +78,15 @@ the records.
 A super agent answers its owner and nobody else. One check (`isSuperAgentTurnAllowed`) sits at every place an agent turn
 starts, for both runtimes (sandbox and harness): the mention wrapper (which also covers the agent-room post handler), the
 streaming-room loop, the AI Chat window (`ai-messages.send` and `uploadAttachment`), `agents.triggers.run`, the room
-visibility check, and the harness `respondTo` rule, which is forced to `owner`. A super agent never posts the "not
-enabled" notice to anyone. These checks read the flag only, not the kill switch, so a frozen bot still obeys its owner
-alone.
+visibility check, and the harness `respondTo` rule, which is forced to `owner`. These checks read the flag only, not the
+kill switch, so a frozen bot still obeys its owner alone.
+
+Anyone else who addresses a super agent is told why it stays quiet. This covers a post in its agent room, and a
+mention, quote or thread reply in any other room. Each time it happens, the bot posts a `super-agent-owner-only`
+system message ("<agent> answers only its owner and does not reply to messages from anyone else"). Each reader sees
+that text in their own language (i18n key `Super_agent_owner_only`). The message never names the owner. Messages from
+agents and app users get no notice. The AI Chat window refuses the turn with "Agent is not enabled for you in this
+room". A super agent never posts the "not enabled" notice.
 
 A super agent's **agent room** (`agent-room-<botId>`) should hold exactly one person, its owner. Turns that carry the
 owner's DMs or notifications are delivered only while that holds (see [Filters](#subscription-filters)).
