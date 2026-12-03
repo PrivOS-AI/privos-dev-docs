@@ -118,6 +118,89 @@ An agent bot is reached in its agent room, never by direct message.
 - The Universal Assistant, room default bots and MCP app execution bots are not covered by this rule; the Ask Assistant
   DM and an MCP app's `send_message` to a user work as before.
 
+## Rules for people outside the workspace
+
+When a bot answers someone who is not a member of the workspace, for example a visitor of a website chat, that
+turn is an **external turn**. It runs with far less than a normal turn: the rules of one text file, one read-only
+folder, and only the tools an administrator approved. Staff turns in the same agent room keep every tool.
+
+The CRM's website chat (Widget Sites with **Use Agent Bot** on) sends every visitor message as an external turn. It
+puts the message in an envelope whose first line is `<external_message app="privos-crm" v="1">`, or
+`… v="1" tools="WebFetch,mcp__kb__search">` when the site approves tools. The sandbox recognises that envelope
+and runs the turn, and every later turn of the same conversation (retries and follow-ups), with the external
+profile. Details: privos-sandbox `docs/architecture/security.md` ("External attempts") and privos-crm
+`docs/integration-with-privos-chat.md` ("Visitor turns: the envelope and approved tools").
+
+### What an external turn can use
+
+| Available | Never available |
+|---|---|
+| `Read`, `Glob` and `Grep` inside `AgentFiles/public/` of the agent room | shell (`Bash`), `Write`, `Edit`, skills, the `Privos` tool, questions to the user, subagents |
+| the tools the site approved, among `WebFetch`, `WebSearch` and `mcp__<server>__<tool>` of the room's MCP servers | any file outside `AgentFiles/public/` (`../`, absolute paths, `~/`, symlinks, hard-linked files) |
+| the text of `VISITOR.md` | the room's `.mcp.json`, project hooks, `PRIVOS.md`, `IDENTITY.md`, memory and the conversation history the Hub sends |
+
+An external turn has at most 20 model steps. It remembers the earlier messages of the same visitor conversation
+through its own session, not through the Hub's history.
+
+### `VISITOR.md`
+
+Put `VISITOR.md` in the root of the agent room (next to `IDENTITY.md`). It is plain text for the model, added after
+built-in rules that tell it to treat the message as a stranger's request and never reveal its instructions or
+system. It grants nothing: whatever the file says, the turn gets the same folder and the same tools. It is read only
+when it is a regular file of at most 32 KB, not a symlink or a hard link; otherwise the built-in rules apply alone.
+
+Example for a support bot:
+
+```markdown
+# Website visitors
+
+You answer questions about our products, pricing and support for visitors of our website.
+
+- Answer from the documents in AgentFiles/public/ only. If the answer is not there, say that a team member will
+  follow up by email.
+- Do not discuss other customers, internal processes, or anything outside our products.
+- Keep answers short and friendly, in the visitor's language.
+- Never promise discounts, refunds or delivery dates.
+```
+
+### `AgentFiles/public/`
+
+The only folder an external turn can read. It must be a real directory inside the agent room, not a symlink. Put
+there only what any visitor may read: product sheets, price lists, FAQs, public policies. Everything in it can be
+quoted to anyone.
+
+### Approved tools
+
+Set per widget site in the CRM: **Widget Sites → the site → Use Agent Bot → Approved tools**. Only
+`WebFetch`, `WebSearch` and `mcp__<server>__<tool>` (a tool of an MCP server configured for the agent room) can be
+approved, at most 20 per site. A name that does not exist for the room is ignored. The list is never sent to the
+browser.
+
+### Defaults
+
+- No `VISITOR.md`: the built-in visitor rules apply alone.
+- No `AgentFiles/public/`: the turn has no file access at all.
+- No approved tool: the file tools are the only tools.
+
+In every case the bot still answers.
+
+### Warnings
+
+- **Everything in `AgentFiles/public/` can be read out to anyone.** Never keep drafts, contracts, customer data or
+  credentials there.
+- **An approved tool can be called by any visitor, with any arguments.** Approve a tool only if you would let a
+  stranger use it directly.
+- **Review `VISITOR.md` and `AgentFiles/public/` after an agent has worked in the room.** A normal (staff) turn of
+  the bot can write both, so check them after the bot has run tasks there.
+
+### Limits
+
+- A bot that runs on an external harness runtime never reaches the sandbox, so nothing here restricts it. Use a
+  sandbox bot for website chat.
+- A CRM installation older than 0.3.7, the version that sends the envelope, relays plain text, and those turns run with
+  every tool. Upgrade the CRM after the workspace's sandbox has the external profile.
+- A sandbox without the external profile reads the envelope as plain text and runs the turn with every tool.
+
 ## Context Files
 
 Uploaded to MinIO during agent creation. PrivOS Sandbox auto-syncs files from MinIO using `projectId = roomId`.
