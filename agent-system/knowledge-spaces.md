@@ -12,9 +12,9 @@ turns a note into an instruction; everything an agent writes stays data until a 
 > [#429](https://github.com/PrivOS-AI/privos-sandbox/pull/429); and the memory fixes hub
 > [#800](https://github.com/PrivOS-AI/privos-hub/pull/800) and sandbox
 > [#423](https://github.com/PrivOS-AI/privos-sandbox/pull/423). The validity window, the origin of a note, similar notes
-> at the gate and the space of a search hit are in draft pull requests: hub
+> at the gate and the space of a search hit were merged to `develop` on 2026-12-06: hub
 > [#869](https://github.com/PrivOS-AI/privos-hub/pull/869) (server), hub
-> [#870](https://github.com/PrivOS-AI/privos-hub/pull/870) (screens, on #869) and sandbox
+> [#870](https://github.com/PrivOS-AI/privos-hub/pull/870) (screens) and sandbox
 > [#461](https://github.com/PrivOS-AI/privos-sandbox/pull/461) (skill). Everything is off by default
 > (`Agent_Knowledge_Spaces_Enabled` is `false`): with the switch off every route answers `error-knowledge-disabled` and no
 > digest is rendered.

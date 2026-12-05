@@ -8,7 +8,7 @@ This document tracks significant features, improvements, and bug fixes released 
 
 ## 2026-12-05
 
-### Knowledge spaces: validity window, origin and similar notes at the gate (not released)
+### Knowledge spaces: validity window, origin and similar notes at the gate (merged to develop)
 
 **Summary:** A note may carry a validity window (`validFrom`, `validUntil`). Outside it the note is a record of another
 period: an approved rule outside its window is left out of the digest, a rule with an end shows that end in the digest,
@@ -18,9 +18,9 @@ append clears the note's origin and keeps its own on its proposal row. An agent'
 to three similar notes or waiting proposals of the same space, by title words and, with semantic search on, by meaning;
 the approval card, the proposal detail and the bulk approval confirm show them with the window and the origin. Search
 hits name their space. The `privos-knowledge` skill gains `--origin`, `--valid-from` and `--valid-until`. Off by
-default with the rest of knowledge spaces. Not released: hub [#869](https://github.com/PrivOS-AI/privos-hub/pull/869)
+default with the rest of knowledge spaces. Merged to `develop` on 2026-12-06, not yet released: hub [#869](https://github.com/PrivOS-AI/privos-hub/pull/869)
 and [#870](https://github.com/PrivOS-AI/privos-hub/pull/870) (the screens), sandbox
-[#461](https://github.com/PrivOS-AI/privos-sandbox/pull/461), all draft. Docs:
+[#461](https://github.com/PrivOS-AI/privos-sandbox/pull/461). Docs:
 [Knowledge Spaces](./agent-system/knowledge-spaces.md#validity-window).
 
 ---
