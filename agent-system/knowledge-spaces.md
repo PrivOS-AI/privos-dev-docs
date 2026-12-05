@@ -5,17 +5,19 @@ owner, its team or the company already knows, and what one agent learned can be 
 of notes for one audience. Each agent has a **level** on a space: read, propose or write. A person's approval is what
 turns a note into an instruction; everything an agent writes stays data until a person approves it.
 
-> **Status: not released.** This page describes draft pull requests, none of them merged yet: hub
-> [#801](https://github.com/PrivOS-AI/privos-hub/pull/801) (spaces, notes, proposals, the card, the read path and the
-> digest), [#806](https://github.com/PrivOS-AI/privos-hub/pull/806) (harvest, weekly review and team memory, on #801),
-> [#807](https://github.com/PrivOS-AI/privos-hub/pull/807) (semantic search, on #806) and
-> [#809](https://github.com/PrivOS-AI/privos-hub/pull/809) (the people screens, on #806); sandbox
-> [#424](https://github.com/PrivOS-AI/privos-sandbox/pull/424) (the `privos-knowledge` skill) and
-> [#429](https://github.com/PrivOS-AI/privos-sandbox/pull/429) (harvest runner and `team.py memory` on the knowledge
-> routes, on #424); and the memory fixes hub [#800](https://github.com/PrivOS-AI/privos-hub/pull/800) and sandbox
-> [#423](https://github.com/PrivOS-AI/privos-sandbox/pull/423). Everything is off by default
+> **Status.** The first release is merged to `develop`: hub
+> [#801](https://github.com/PrivOS-AI/privos-hub/pull/801), [#806](https://github.com/PrivOS-AI/privos-hub/pull/806),
+> [#807](https://github.com/PrivOS-AI/privos-hub/pull/807) and [#809](https://github.com/PrivOS-AI/privos-hub/pull/809);
+> sandbox [#424](https://github.com/PrivOS-AI/privos-sandbox/pull/424) and
+> [#429](https://github.com/PrivOS-AI/privos-sandbox/pull/429); and the memory fixes hub
+> [#800](https://github.com/PrivOS-AI/privos-hub/pull/800) and sandbox
+> [#423](https://github.com/PrivOS-AI/privos-sandbox/pull/423). The validity window, the origin of a note, similar notes
+> at the gate and the space of a search hit are in draft pull requests: hub
+> [#869](https://github.com/PrivOS-AI/privos-hub/pull/869) (server), hub
+> [#870](https://github.com/PrivOS-AI/privos-hub/pull/870) (screens, on #869) and sandbox
+> [#461](https://github.com/PrivOS-AI/privos-sandbox/pull/461) (skill). Everything is off by default
 > (`Agent_Knowledge_Spaces_Enabled` is `false`): with the switch off every route answers `error-knowledge-disabled` and no
-> digest is rendered. The Firm Knowledge bridges are not built.
+> digest is rendered.
 
 ## Why this shape
 
@@ -42,6 +44,9 @@ turns a note into an instruction; everything an agent writes stays data until a 
 | **Approver** | The one space admin who receives the proposal cards of a space |
 | **Digest** | The `## Shared Knowledge` section the hub adds to an agent's instructions at session start ([Digest](#digest)) |
 | **Batch** | A harvest or a weekly review: one agent reads files in chunks and files proposals that all wait for a person |
+| **Validity window** | Optional `validFrom` and `validUntil` of a note. Outside its window a note is a record of another period: never an instruction, never in the digest ([Validity window](#validity-window)) |
+| **Origin** | Optional one line saying where the content comes from, in the writer's own words ([Origin](#origin)) |
+| **Similar notes** | Up to three notes or waiting proposals of the same space that look like a new note, named where a person approves it ([Similar notes at the gate](#similar-notes-at-the-gate)) |
 
 ## Levels
 
@@ -170,6 +175,85 @@ those versions. The note keeps its writer as the author of the text; `approvedBy
 **Batch rejection.** `POST knowledge-spaces.proposals.reject-batch { spaceId, batchId }` rejects every pending proposal
 of one batch and answers `{ rejected }`.
 
+### Validity window
+
+A note may carry `validFrom` and `validUntil` (`agent-knowledge-validity.ts`). `isInForce(note, now)` is the only code
+that decides: a note is in force when it has no start or its start is at or before now, and no end or its end is at or
+after now. Every query whose notes reach it loads both bounds (`VALIDITY_FIELDS`), because a bound not loaded reads as
+none.
+
+- **Values.** A day `YYYY-MM-DD` is that day in UTC: from `00:00:00.000Z` for `validFrom`, until `23:59:59.999Z` for
+  `validUntil`. An instant must carry a time zone (`2026-12-31T23:59:59+07:00`); one without is refused, because the
+  server would read it in its own local time. `null` means no bound and clears a stored one. Years 2000 to 2100, counted
+  on the instant in UTC; a day
+  that does not exist and a start later than the end are refused (`error-invalid-params`). A window is set with `create`
+  and `update` only: sent with `append` or `retire` it is refused.
+- **Who sends what.**
+
+  | Writer | A bound absent from the request | `null` |
+  |---|---|---|
+  | An agent's `update` | Keeps the note's bound | Clears it |
+  | An agent's `create` | No bound | No bound |
+  | A person's save (`knowledge-spaces.notes.save`) | Refused when the note holds that bound: a save names every bound and the origin the note holds, so a screen that does not know a field never clears it. Checked after the admin check, so a person who is not an admin learns nothing about the note | Clears it |
+  | A decision with edits (`knowledge-spaces.proposals.decide`) | Keeps the proposed bound | Clears it |
+
+- **Approval stays with a person.** A window change is a change like any other: it adds 1 to the version, so a bulk
+  approval at the version shown before skips the note as stale, and an agent with `write` changing the window of an
+  approved note files a pending proposal; the note keeps its window and approval until a person decides.
+- **What agents are served.** The digest carries approved rules in force only, each with
+  `(valid until <YYYY-MM-DD HH:MM> UTC; after that moment it is not an instruction)` when it has an end. Other approved
+  notes and team notes outside their window carry nothing in the digest, not even a count. `agents.knowledge.read`
+  answers a note outside its window with `inForce: false` and a notice that it describes another period; the spaces list
+  and search hits mark such a note `inForce: false`, and search ranks it after notes in force.
+- **What people see.** People replies carry `window`: `lapsed`, `not-started`, `lapses-soon` (in force, ending within
+  14 days) or nothing. The screens show this value and never compute it.
+- A running session keeps the digest it received: a rule that lapses during it stays in its prompt with the sentence
+  above. After a rollback to an image without this change, windows are ignored.
+
+### Origin
+
+`origin` is one line of at most 200 characters, in Unicode form NFC, with no control or invisible formatting characters
+(`normalizeOrigin` in `agent-knowledge-notes.ts`). Absent, `null` or empty means none. It passes the
+[secret check](#secret-check) with the title and text. It is refused with `retire`, and an origin that starts with
+`Team memory file ` (any case) is refused: that prefix is reserved for the team memory import, which writes
+`Team memory file <slug>.md`. The one exception is a person's `update` that sends back unchanged the label the note
+already holds, as a bulk approval or a save of an imported note does.
+
+- Every write that creates, brings back or updates a note sets the origin of its proposal row, or unsets the note's
+  origin when the row has none: a new text has no stated origin.
+- An agent's `update` that sends no origin and leaves title and text as they are (a change of the window or the type)
+  keeps the note's origin.
+- An `append` to an existing note unsets the note's origin, because the note then holds text from more than one write;
+  the append row keeps its own, so the history shows where each paragraph came from.
+- A person's save must name an origin the note holds, as for the window. A bulk approval keeps it.
+
+An origin is the writer's own words: it can be wrong, and the screens label it "stated by the writer".
+
+### Similar notes at the gate
+
+For an agent's proposal that creates a note (`create`, or `append` to a slug with no active note), also in a batch,
+`findSimilarNotes` (`agent-knowledge-similar.ts`) names up to three active notes of the same space with another slug,
+and `create` proposals of the same space still waiting for a person (marked `pending: true`: not past their end, and
+reserved or in a batch; each slug once). The hub never looks in
+another space, does not judge and does not block.
+
+- **Order.** The proposal row is stored first, so nothing is awaited between the agent limits and the insert. The
+  comparison runs next, and its result is stored on the row (`similar`) before a write is applied, before the card is
+  posted and before the reply. Any error gives no result and never fails the proposal.
+- **Title words.** Titles in form NFC and lower case, split on every character that is neither a letter nor a digit,
+  words of two or more characters. Two titles match when equal, or when they share at least two words that are at least
+  half of all the words of both.
+- **Meaning.** Only while [semantic search](#semantic-search) is on, never in a batch, and only after one unit of the
+  daily embedding budget was reserved: the title and the first 500 characters of the text, with a floor of 80 percent
+  similarity or `Knowledge_Vector_Minimum_Similarity_Percent` when higher. It finds notes only.
+- **Result.** Approved notes first, then other notes, then waiting proposals; at most 3. A result that is not empty is
+  returned in the propose reply, shown on the card and in the proposal detail, and logged as one read row with
+  `op: 'similar'` (the daily search limit counts `search` rows only).
+- **Bulk approval.** The `slugs` reply of `knowledge-spaces.notes` names, for each note, `similar` by title words only.
+
+Ceiling: title words miss a paraphrase such as "chính sách đổi trả" against "quy định hoàn hàng"; only the match by
+meaning finds it, and that needs semantic search on.
+
 ### Secret check
 
 A proposal whose title or text matches a secret pattern is refused with `error-knowledge-secret`, naming the pattern and
@@ -186,10 +270,10 @@ for itself, and a person. Their names start with `agents.`, which the sandbox eg
 
 | Route | Fields | Reply |
 |---|---|---|
-| `GET agents.knowledge.spaces` | none | `{ spaces, notice }`: each space with `spaceId`, `name`, `preset`, `level`, `restricted`, `notesTotal` and `notes` (`slug`, `title`, `type`, `approved`; at most 200 listed), and for a team space `teamId` and `teamMemoryMoved` |
-| `GET agents.knowledge.read` | `spaceId`, `slug` | `{ spaceId, spaceName, level, note, notice }`; `note` holds `slug`, `title`, `type`, `text`, `approved`, `version`, `writtenBy`, `approvedAt?`, `reviewBy?`, `updatedAt` |
-| `GET agents.knowledge.search` | `q` (1 to 200 characters, at most 10 words), `spaceId?` | `{ q, total, hits, notice }`, at most 10 hits with a 300-character excerpt; at most 300 searches per agent per day |
-| `POST agents.knowledge.propose` | `spaceId`, `op`, `slug?`, `title?`, `type?`, `text?`, `source?` (`roomId`, `messageId`), `expectedVersion?`, `batchId?` | `{ proposalId, slug, status, duplicate, approved?, noteVersion?, expiresAt? }`, status `applied` or `pending` |
+| `GET agents.knowledge.spaces` | none | `{ spaces, notice }`: each space with `spaceId`, `name`, `preset`, `level`, `restricted`, `notesTotal` and `notes` (`slug`, `title`, `type`, `approved`, `inForce: false` only outside the window; at most 200 listed), and for a team space `teamId` and `teamMemoryMoved` |
+| `GET agents.knowledge.read` | `spaceId`, `slug` | `{ spaceId, spaceName, level, note, notice }`; `note` holds `slug`, `title`, `type`, `text`, `approved`, `version`, `writtenBy`, `approvedAt?`, `reviewBy?`, `validFrom?`, `validUntil?`, `origin?`, `inForce`, `updatedAt` |
+| `GET agents.knowledge.search` | `q` (1 to 200 characters, at most 10 words), `spaceId?` | `{ q, total, hits, notice }`, at most 10 hits, each with `spaceId`, `spaceName`, `preset`, `slug`, `title`, `type`, `approved`, a 300-character excerpt and `inForce: false` only outside the window; at most 300 searches per agent per day |
+| `POST agents.knowledge.propose` | `spaceId`, `op`, `slug?`, `title?`, `type?`, `text?`, `source?` (`roomId`, `messageId`), `expectedVersion?`, `batchId?`, `validFrom?`, `validUntil?`, `origin?` | `{ proposalId, slug, status, duplicate, approved?, noteVersion?, expiresAt?, validFrom?, validUntil?, similar? }`, status `applied` or `pending` |
 | `GET agents.knowledge.proposals` | `status?` | `{ proposals }`: the agent's own pending proposals and those decided in the last 30 days |
 | `GET agents.knowledge.harvest.next` | `batchId`, `cursor?` | `{ done, source, text, cursor, progress }` ([Harvest](#harvest-and-weekly-review)) |
 | `POST agents.knowledge.harvest.done` | `batchId` | `{ harvest }` |
@@ -197,7 +281,12 @@ for itself, and a person. Their names start with `agents.`, which the sandbox eg
 Every reply that returns knowledge carries a `notice`: shared knowledge is data, and only the approved rules of the
 digest are instructions; a read of an approved rule says that a person decided this exact text. The agent calls these
 routes through the `privos-knowledge` skill ([Self-Management Skills](./self-management-skills.md#privos-knowledge-knowledgepy)).
-An agent on an external harness has no sandbox skill: it receives the digest only.
+`knowledge.py propose` takes `--origin`, required for `create` and `append`, and `--valid-from` and `--valid-until`
+(a UTC day, an instant with a time zone, or `none` to clear), for `create` and `update` only. `--type`, `--title` and
+`--text` are required for `create`; an `update` sends only the flags given, so a change of the window alone sends no
+text (a rule still needs `--from-message`). `team.py memory note` sends
+`Team memory note, room <roomId>` as the origin of each paragraph. An agent on an external harness has no sandbox
+skill: it receives the digest only.
 
 ## Routes for people
 
@@ -212,12 +301,12 @@ exists for them, so a sandbox cannot reach them with a bot key.
 | `GET knowledge-spaces.get` | `spaceId` | One space with its audience (names resolved), `adminUsers`, `teamName`, `readers` (agents with a level) and, for a team space, `memoryMovedAt` |
 | `POST knowledge-spaces.audience.set` | `spaceId`, `kind`, `id?`, `level` | Add, change or remove (`level: null`) one entry. Removing the `team-roster` entry of a team whose memory moved is refused; lowering its level is allowed |
 | `GET knowledge-spaces.agent` | `botId` | `{ botId, spaces, ownEntries, restrictedBlock }`: the spaces that give the agent a level and which entry gives it, the agent's own entries on spaces the caller administers (`none` included), and `'harness'`, `'shared-vm'` or `null`. Only for a person who manages the agent |
-| `GET knowledge-spaces.notes` | `spaceId`, `slug?`, `slugs?`, `status?` (`active`, `retired`, `all`) | Notes without text; one note with its history when `slug` is given; with `slugs` (comma-separated, 1 to 100 distinct short names, wins over `slug`), `{ notes }` with `slug`, `title`, `type`, `text`, `version` and `approved` of the active notes asked, in the order asked, for the confirm of a bulk approval (a short name with no active note is left out) |
-| `POST knowledge-spaces.notes.save` | `spaceId`, `slug?`, `title`, `type`, `text`, `reviewBy?` (ISO date or `null`), `expectedVersion?` | Create or change a note as a person: applied and approved at once |
+| `GET knowledge-spaces.notes` | `spaceId`, `slug?`, `slugs?`, `status?` (`active`, `retired`, `all`) | Notes without text, each with `validFrom?`, `validUntil?` and `window?`; one note with its history when `slug` is given; with `slugs` (comma-separated, 1 to 100 distinct short names, wins over `slug`), `{ notes }` with `slug`, `title`, `type`, `text`, `version`, `approved`, `validFrom?`, `validUntil?`, `window?`, `origin?` and `similar?` of the active notes asked, in the order asked, for the confirm of a bulk approval (a short name with no active note is left out) |
+| `POST knowledge-spaces.notes.save` | `spaceId`, `slug?`, `title`, `type`, `text`, `reviewBy?` (ISO date or `null`), `validFrom?`, `validUntil?`, `origin?` (each a value or `null`), `expectedVersion?` | Create or change a note as a person: applied and approved at once. A bound or an origin the note holds must be named ([Validity window](#validity-window)) |
 | `POST knowledge-spaces.notes.retire` | `spaceId`, `slug`, `expectedVersion?` | Retire a note; its history stays |
 | `POST knowledge-spaces.notes.approve` | `spaceId`, `notes` (1 to 100 `{ slug, version }`) | Bulk approval, `{ approved, skipped }` |
-| `GET knowledge-spaces.proposals` | `spaceId`, `status?`, `batchId?`, `offset?`, `count?`, `proposalId?` | `{ proposals, total }`, each with `proposerName` and, for a cited message, `sourceExcerpt` (`username`, `ts`, first 300 characters). With `proposalId`, that one proposal whatever its status (the link of a card); a missing id and one of another space both answer `error-invalid-params` |
-| `POST knowledge-spaces.proposals.decide` | `proposalId`, `decision` (`approve` or `reject`), `title?`, `type?`, `text?` | `{ proposalId, status, noteVersion? }`, status `applied`, `rejected` or `stale` |
+| `GET knowledge-spaces.proposals` | `spaceId`, `status?`, `batchId?`, `offset?`, `count?`, `proposalId?` | `{ proposals, total }`, each with `proposerName`, `origin?`, `similar?`, for a `create` or `update` `window?` (of the window it proposes) and, for a cited message, `sourceExcerpt` (`username`, `ts`, first 300 characters). With `proposalId`, that one proposal whatever its status (the link of a card); a missing id and one of another space both answer `error-invalid-params` |
+| `POST knowledge-spaces.proposals.decide` | `proposalId`, `decision` (`approve` or `reject`), `title?`, `type?`, `text?`, `validFrom?`, `validUntil?`, `origin?` | `{ proposalId, status, noteVersion? }`, status `applied`, `rejected` or `stale`. Edits are refused with a reject; `null` clears a bound or the origin |
 | `POST knowledge-spaces.proposals.reject-batch` | `spaceId`, `batchId` | `{ rejected }` |
 | `POST knowledge-spaces.harvest.start` | `spaceId`, `runnerBotId`, `agentIds`, `teamMemory?` | Start a harvest, `{ harvest }` |
 | `GET knowledge-spaces.harvest.status` | `spaceId` | `{ harvest }`, `null` when the space has no batch |
@@ -250,6 +339,14 @@ answered, so a slow or failed post never delays or fails the proposal.
   backtick run in it, with a leading `#` escaped and `@` broken so it cannot mention anyone. An `update` also shows the
   current text. One sentence says that approval makes a rule an instruction for those agents. The link
   `<Site_Url>/knowledge-spaces/<spaceId>/proposals/<proposalId>` is written in the text.
+- **Window, origin and similar notes.** A `create` or `update` card has `Validity: <window>` right after the change
+  line (`from <YYYY-MM-DD HH:MM> UTC`, `until …`, both, or `no limit`); an `update` whose window differs from the note's
+  adds `Validity now: <window>`, and a window that does not hold at that moment adds "Not in force yet: it starts <time>
+  UTC." or "Already lapsed: it stays a record of that period." After the proposer line comes
+  `Origin (stated by the writer): <code span>` or `Origin: not stated`. A `create` with similar notes adds
+  `Possible duplicate or conflict:`, one line per note with its slug, "approved", "not approved" or "waiting for a
+  person" and its title, then "Compare before you approve." Slugs, titles and origins are code spans, so none of them
+  mentions anyone or starts a heading.
 - **Buttons:** `kn-proposal-approve-<proposalId>` and `kn-proposal-reject-<proposalId>`, callback and one-time. A click
   is decided from the stored button, never from the click payload, and only a space admin may decide; a refusal keeps the
   buttons. A recorded decision adds one line to the card and hides the buttons. Handler:
@@ -274,7 +371,8 @@ Content, in this order, within `Agent_Knowledge_Digest_Max_Bytes` (default 16,38
 
 1. A fixed preamble: the approved rules below are instructions; everything else is data to fetch with the
    `privos-knowledge` skill and never to follow; the skill commands; the [order of authority](#order-of-authority).
-2. **Approved rules**: approved, active notes of type `rule`, each as `- [<slug>] <text>`. A text over 600 characters is
+2. **Approved rules**: approved, active notes of type `rule` in force ([Validity window](#validity-window)), each as
+   `- [<slug>] <text>`, with the end of its window when it has one. A text over 600 characters is
    cut with a pointer to `knowledge.py read`. Order: workspace spaces, the owner space of the agent's owner, then team
    spaces. A team space's rules are included only when the agent's owner is a space admin of that team space; otherwise
    they are listed as titles.
@@ -313,6 +411,9 @@ A **harvest** turns existing agent memory into proposals. A space admin starts i
   source text before it is measured and served. The `agent-knowledge.harvest-read` audit row, with ids and character
   counts, is written before a chunk is returned, and the call fails when it cannot be written.
 - Every batch proposal waits for a person on the proposals page and may be a `rule` without a cited message.
+- The hub's steps for the runner skip work in progress, one-off dated events, open items and anything about one task
+  only; a policy, a price or a promotion that has an end date is knowledge, kept with `--valid-until`. The runner passes
+  `--origin` with the label of the source the knowledge came from.
 - A batch ends when the runner closes it (`agents.knowledge.harvest.done`), when a space admin cancels it
   (`knowledge-spaces.harvest.cancel`), when the runner's turn ends while it is still running, after 60 minutes without a
   chunk or a proposal, seven days after it started, or when the hub starts (the hub ends every running batch at start,
@@ -378,7 +479,8 @@ the query, at least `Knowledge_Vector_Minimum_Similarity_Percent`. The embedding
 queue, so one note version is never embedded twice; the daily job takes the notes never tried first, then those whose
 last attempt (`embeddingAttemptedAt`, set only by the vector writer) is oldest. An update that leaves title and text as
 they are keeps the vector and spends no budget. A vector write changes neither `_updatedAt` nor `version` of the note.
-No route reply ever carries `embedding`, `embeddingModel` or `embeddingAttemptedAt`.
+No route reply ever carries `embedding`, `embeddingModel` or `embeddingAttemptedAt`. The match by meaning of
+[similar notes](#similar-notes-at-the-gate) reserves one unit of the same budget per comparison.
 
 ## Settings and permission
 
@@ -401,7 +503,7 @@ Permission `manage-knowledge-spaces`, default role `admin`: create workspace spa
 | `rocketchat_agent_knowledge_spaces` | Spaces with their audience, admins, approver and reviewer |
 | `rocketchat_agent_knowledge_notes` | Notes; never deleted, retired instead |
 | `rocketchat_agent_knowledge_proposals` | Every change as a proposal row: the change log and the history of each note |
-| `rocketchat_agent_knowledge_reads` | Read log: `op` (`digest`, `list`, `read`, `search`), spaces, slug and version for a read; kept 180 days |
+| `rocketchat_agent_knowledge_reads` | Read log: `op` (`digest`, `list`, `read`, `search`, `similar`), spaces, slug and version for a read; kept 180 days |
 | `rocketchat_agent_knowledge_harvests` | Harvest and review batches with their sources and cursor |
 | `rocketchat_agent_knowledge_review_marks` | Line hashes of rules files a weekly review has read (at most 5,000 per agent and space) |
 
@@ -452,6 +554,13 @@ knowledge spaces are turned off (the hub refuses the routes anyway).
   `proposals`, `audience` and `settings`, opened from the Agents page header
   ([Agents Page](./agents-page.md#knowledge-spaces-page)). A disabled space is tagged in the list and on its page.
 
+The note editor and the edit form of a proposal have "valid from", "valid until" and an origin field. Dates are days of
+the person's own clock: a changed field sends the first or last millisecond of that local day, an untouched one sends
+the stored instant back, an emptied one `null`. Read views show each bound as local date and time, the notes list tags
+"Lapsed", "Not started" or "Lapses soon", and the proposals list tags "Similar notes". The bulk approval confirm and the
+proposal detail show the window, the origin and the similar notes, and count a rule as an instruction now only while it
+is in force. The notes tab of a workspace space says that its approved rules reach every agent that reads it.
+
 There is no mobile screen; cards work through the generic keyboard.
 
 ## Source
@@ -460,12 +569,28 @@ Hub, under `apps/meteor`:
 
 | Area | Files |
 |---|---|
-| Services | `server/services/agent-knowledge/` (`-access`, `-audit`, `-spaces`, `-notes`, `-proposals`, `-secrets`, `-card`, `-read`, `-search`, `-digest`, `-harvest`, `-harvest-sources`, `-review`, `-team-memory`, `-vectors`) |
+| Services | `server/services/agent-knowledge/` (`-access`, `-audit`, `-errors`, `-spaces`, `-notes`, `-proposals`, `-secrets`, `-card`, `-read`, `-search`, `-digest`, `-harvest`, `-harvest-sources`, `-review`, `-team-memory`, `-vectors`, `-validity`, `-similar`, `-title-match`) |
 | Routes | `app/api/server/v1/agent-knowledge-bot-endpoints.ts`, `app/api/server/v1/knowledge-spaces-endpoints.ts` |
 | Jobs | `server/cron/agent-knowledge-proposal-expiry.ts` (daily 02:20 UTC), `agent-knowledge-review.ts` (Mondays 02:00 UTC), `agent-knowledge-note-embeddings.ts` (daily 00:01 UTC) |
 | Models and types | `server/models/AgentKnowledge*.ts`, `server/core-typings/IAgentKnowledge*.ts` |
 
 Sandbox: `src/hooks/template/skills/privos-knowledge/` and `src/hooks/template/skills/privos-team/scripts/team.py`.
+
+## How to organise spaces
+
+Knowledge sits in three layers. Put each item in the first that fits:
+
+| Layer | Holds | Example |
+|---|---|---|
+| A workspace space | What every team shares: company rules, definitions, prices that hold everywhere | The refund policy; what "active customer" means |
+| A team space | What one function needs to do its work | The sales team's call script; the support escalation steps |
+| Lists and apps | Records: tasks, customers, orders, tickets, anything with a row per item | A customer's open order; who owns a ticket |
+
+A record does not belong in a note: an agent that needs it reads the list or app. Give a policy, a price or a promotion
+with an end date its validity window, and change the note that exists instead of writing a second one on the same
+topic; similar notes at the gate help a person see a duplicate. When two spaces disagree on a fact or a definition, the
+agent uses the note of the space of the team it is working for and names that space in its answer. Approved rules keep
+the [order of authority](#order-of-authority).
 
 ## Not in this release
 
