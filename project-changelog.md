@@ -8,6 +8,14 @@ This document tracks significant features, improvements, and bug fixes released 
 
 ## 2026-12-05
 
+### Knowledge spaces on by default (not released)
+
+**Summary:** `Agent_Knowledge_Spaces_Enabled` defaults to `true`. Migration v437 turns a stored `false` into `true`
+once, in the database and the settings cache, so an existing tenant reads `true` in the same start; an admin who turns
+it off afterwards keeps it off. On, with no space, nothing reaches an agent. The release that carries v437 is
+forward-only. Not released: hub [#871](https://github.com/PrivOS-AI/privos-hub/pull/871), draft. Docs:
+[Knowledge Spaces](./agent-system/knowledge-spaces.md#settings-and-permission).
+
 ### Knowledge spaces: validity window, origin and similar notes at the gate (not released)
 
 **Summary:** A note may carry a validity window (`validFrom`, `validUntil`). Outside it the note is a record of another

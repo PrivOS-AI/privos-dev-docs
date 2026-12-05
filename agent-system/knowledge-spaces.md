@@ -15,9 +15,10 @@ turns a note into an instruction; everything an agent writes stays data until a 
 > at the gate and the space of a search hit are in draft pull requests: hub
 > [#869](https://github.com/PrivOS-AI/privos-hub/pull/869) (server), hub
 > [#870](https://github.com/PrivOS-AI/privos-hub/pull/870) (screens, on #869) and sandbox
-> [#461](https://github.com/PrivOS-AI/privos-sandbox/pull/461) (skill). Everything is off by default
-> (`Agent_Knowledge_Spaces_Enabled` is `false`): with the switch off every route answers `error-knowledge-disabled` and no
-> digest is rendered.
+> [#461](https://github.com/PrivOS-AI/privos-sandbox/pull/461) (skill). The switch `Agent_Knowledge_Spaces_Enabled` is on
+> by default from hub [#871](https://github.com/PrivOS-AI/privos-hub/pull/871) (draft), whose migration v437 turns a stored
+> `false` on once; until it is merged the default is `false`. With the switch off every route answers
+> `error-knowledge-disabled` and no digest is rendered.
 
 ## Why this shape
 
@@ -488,11 +489,19 @@ Group `Agent_Knowledge` (`server/settings/agent-knowledge.ts`):
 
 | Setting | Type | Default | Meaning |
 |---|---|---|---|
-| `Agent_Knowledge_Spaces_Enabled` | boolean, public | `false` | Master switch. Off: every route answers `error-knowledge-disabled` and no digest is rendered |
+| `Agent_Knowledge_Spaces_Enabled` | boolean, public | `true` (from hub #871; `false` before) | Master switch. Off: every route answers `error-knowledge-disabled` and no digest is rendered |
 | `Agent_Knowledge_Digest_Max_Bytes` | int | `16384` | Byte budget of the digest; never taken below 2,048 |
 | `Agent_Knowledge_Proposals_Per_Agent_Per_Day` | int | `5` | Proposals of one agent that may wait for a person, filed in 24 hours. Batch proposals and writes applied at once are not counted |
 | `Agent_Knowledge_Proposal_Open_Days` | int | `14` | Days a pending proposal stays open |
 | `Agent_Knowledge_Semantic_Search_Enabled` | boolean | `false` | Adds vector similarity to the keyword search |
+
+The switch is on by default. A tenant that already stores the setting keeps its stored value when a default changes,
+so migration v437 (`server/startup/migrations/v437.ts`) turns a stored `false` into `true` once, in the database and
+in the settings cache, and the hub reads `true` in the same start. It leaves a stored `true`, a missing setting and a
+value pinned through the environment alone; an admin who turns the switch off afterwards keeps it off. On, with no
+space, nothing is served: no digest is added, the bot routes answer with empty lists, and the Agents page shows the
+button to the knowledge spaces page. A rollback of the hub image does not switch off again, and the release that
+carries v437 is forward-only for the release tooling.
 
 Permission `manage-knowledge-spaces`, default role `admin`: create workspace spaces and administer every workspace space.
 
