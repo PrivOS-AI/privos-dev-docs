@@ -528,7 +528,7 @@ await db.registerCollection('poll_votes', [
 | **Scope** | Global or room | Room only |
 | **UI** | Build your own | Built-in Kanban/Table views |
 | **Best for** | CRM, inventory, forms, analytics | Task boards, pipelines, simple lists |
-| **Max collections** | 20 per app | Unlimited lists |
+| **Max collections** | 40 per app | Unlimited lists |
 
 **Rule of thumb:** If you need a Kanban board, use Lists. If you need structured data with queries and relationships, use DB.
 
@@ -539,7 +539,7 @@ await db.registerCollection('poll_votes', [
 | Error | Cause | Fix |
 |-------|-------|-----|
 | `Invalid collection name` | Name doesn't match `^[a-zA-Z][a-zA-Z0-9_]{0,63}$` | Use only letters, numbers, underscores |
-| `App has reached maximum collections` | 20 collection limit per app | Drop unused collections |
+| `App has reached maximum collections` | 40 collection limit per app | Drop unused collections |
 | `Collection already registered` | Duplicate registration | Catch error on init, or check with `getSchema` |
 | `Unknown field` | Query references field not in schema | Check field names match schema |
 | `Unsafe field name` | Field contains `$` or `.` | Use alphanumeric + underscore only |
@@ -555,7 +555,7 @@ await db.registerCollection('poll_votes', [
 
 | Constraint | Value |
 |-----------|-------|
-| Collections per app | 20 |
+| Collections per app | 40 |
 | Query result cap | 1,000 docs |
 | Count cap | 10,000 |
 | Batch create | 100 records |
