@@ -71,6 +71,7 @@ list a total would describe rows the caller is not permitted to see. Page until
 |---|---|
 | `contains`, `does_not_contain`, `starts_with`, `ends_with` | text-like fields, file names |
 | `is`, `is_not` | every type (equality; `equals`/`does_not_equal` are accepted aliases) |
+| `is_any_of` | every type: an array of values, any one of which matches as `is` would (a MULTI_SELECT matches when it holds any of them) |
 | `greater_than`, `less_than`, `greater_than_or_equal`, `less_than_or_equal` | numbers |
 | `is_before`, `is_after`, `is_on_or_before`, `is_on_or_after` | dates, date-times, deadlines |
 | `is_empty`, `is_not_empty` | every type; no `value` |
