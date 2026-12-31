@@ -16,7 +16,7 @@ agent-room rules gain the line "One job, one thread", and four skills name the c
 (`chat.sendMessage` with `tmid`), a turn in an existing thread (`bot.js open-thread --anchor`, the thread's root message
 id only, and never while a question is open there, which the card's `tag: question` tells), and the list of open awaits,
 so that an agent never keeps two for the same wait. `privos-chat` no longer calls `--reply-to` a thread reply: it is a
-quote in the room timeline. Not released: privos-sandbox PR #522, open against `develop`.
+quote in the room timeline. Not released: privos-sandbox PR #522, merged to `develop` on 2026-12-31.
 Docs: [Agent Routines](./agent-system/agent-routines.md#a-run-that-follows-up-on-a-job).
 
 ## 2026-12-05
