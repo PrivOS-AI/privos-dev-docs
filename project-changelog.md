@@ -8,6 +8,20 @@ This document tracks significant features, improvements, and bug fixes released 
 
 ## 2026-12-31
 
+### An agent's own prompt no longer answers its question (not released)
+
+**Summary:** `agents.openRoomThread` handed its prompt to the thread's question relay, so `bot.js open-thread --anchor`
+into a thread with an open question stored the agent's text as the answer of the person the call ran as (the owner, for
+a super agent). The hub now refuses that call with `error-thread-question-open` and changes nothing in the thread. To
+pass on an answer a person gave elsewhere in the room, the agent names their message: `bot.js open-thread --anchor
+<thread root id> --answer-from <message id>`, with no prompt. The hub reads the message and stores its text as its
+author's answer. It does so only from a turn that person started themselves, so a routine run reminds the person in
+the thread instead. The generated rule "One job, one thread" and the `agent-bot-edit` skill carry the new wording. Not
+released: hub [#1004](https://github.com/PrivOS-AI/privos-hub/pull/1004) and privos-sandbox
+[#523](https://github.com/PrivOS-AI/privos-sandbox/pull/523), both open against `develop` on 2026-12-31; the sandbox
+change is merged after the hub change.
+Docs: [Agent Routines](./agent-system/agent-routines.md#a-run-that-follows-up-on-a-job).
+
 ### Agents keep a job in the thread where it started (not released)
 
 **Summary:** Text only, no hub change. An agent room's Work board shows one card per thread, and agents turned one job
