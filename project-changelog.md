@@ -18,8 +18,7 @@ pass on an answer a person gave elsewhere in the room, the agent names their mes
 author's answer. It does so only from a turn that person started themselves, so a routine run reminds the person in
 the thread instead. The generated rule "One job, one thread" and the `agent-bot-edit` skill carry the new wording. Not
 released: hub [#1004](https://github.com/PrivOS-AI/privos-hub/pull/1004) and privos-sandbox
-[#523](https://github.com/PrivOS-AI/privos-sandbox/pull/523), both open against `develop` on 2026-12-31; the sandbox
-change is merged after the hub change.
+[#523](https://github.com/PrivOS-AI/privos-sandbox/pull/523), both merged to `develop` on 2026-12-31.
 Docs: [Agent Routines](./agent-system/agent-routines.md#a-run-that-follows-up-on-a-job).
 
 ### Agents keep a job in the thread where it started (not released)
