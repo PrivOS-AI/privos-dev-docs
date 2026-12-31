@@ -293,10 +293,12 @@ that thread and ends with `NO_REPORT`:
   button until the question is answered.
 - **A question is still open there.** The run posts a plain reply (`chat.sendMessage` with `message.tmid`), and only
   when a reminder is due. A prompt sent with `open-thread` into a thread with a pending question starts no new turn:
-  the hub takes it as the person's answer to that question (`handlePendingQuestionThreadReply` in
+  the hub takes it as the answer to that question (`handlePendingQuestionThreadReply` in
   `app/agent-chat/server/thread-question-relay.ts`), so the question closes with the agent's own text. The one proper
-  use of this is passing on the person's own answer, given somewhere else, word for word. A prompt sent while a
-  credential request is pending is dropped.
+  use of this is passing on the person's own answer, given somewhere else, word for word. Two kinds of question do not
+  close this way. A question a routine run asked itself (`pendingQuestion.trigger`) takes an answer only from the
+  agent's owner or an administrator, so a prompt an ordinary agent sends as itself runs as an ordinary turn and the
+  box stays; a super agent's call acts for its owner. A prompt sent while a credential request is pending is dropped.
 - **The anchor is the thread's root message.** A reply's id starts a second thread, and an id the room does not have
   makes the hub post a new anchor message. Either one is a second card.
 - **One call at a time.** The route answers success as soon as the hub accepts the call. A second call for the same
