@@ -280,6 +280,42 @@ What the hub does (`isQuietReply`, `handleComplete` in `agent-trigger-injector.t
 A playbook adopts it with one line: *otherwise reply exactly `NO_REPORT`*. A hub without this rule posts the word as a
 message, so adopt it only on a tenant that runs the hub with the rule.
 
+### A run that follows up on a job
+
+In an agent room the Work board shows one card per thread. A routine that reports the same open job in a new post on
+every run turns one job into many cards, and the person answers on a different post each time, so the job's awaits and
+hand-overs end up in several threads. A run that follows up on one open job which already has a thread writes inside
+that thread and ends with `NO_REPORT`:
+
+- **No question is open in the thread.** `bot.js open-thread --room <agent room> --anchor <thread root message id>
+  --prompt "…"` (`agents.openRoomThread` with `anchorMessageId`) starts a turn in that thread and posts no anchor
+  message. The reply lands in the thread; when the turn asks a question, the room timeline lists that reply with its
+  button until the question is answered.
+- **A question is still open there.** The run posts a plain reply (`chat.sendMessage` with `message.tmid`), and only
+  when a reminder is due. A prompt sent with `open-thread` into a thread with a pending question starts no new turn:
+  the hub takes it as the person's answer to that question (`handlePendingQuestionThreadReply` in
+  `app/agent-chat/server/thread-question-relay.ts`), so the question closes with the agent's own text. The one proper
+  use of this is passing on the person's own answer, given somewhere else, word for word. A prompt sent while a
+  credential request is pending is dropped.
+- **The anchor is the thread's root message.** A reply's id starts a second thread, and an id the room does not have
+  makes the hub post a new anchor message. Either one is a second card.
+- **One call at a time.** The route answers success as soon as the hub accepts the call. A second call for the same
+  agent and room made while the first is still opening is skipped (`skipped-active`, `activePerRoom` in
+  `server/services/agent-trigger-thread-injector.ts`) and still answers success.
+
+The agent tells an open question from the Work board: the thread's card has `tag: question` (`ai-messages.workBoard`;
+`work-board` in the `privos-chat` skill), which `deriveWorkBoardState` in
+`server/services/agent-work-board/derive-work-board.ts` sets while the session's `pendingQuestion` is live. The
+message field `agentQuestion` does not serve for this: a credential request and a question shown only by its button
+carry none, and an expired trigger question keeps it. When the board cannot be read or has no card for the thread, the
+agent treats the question as open.
+
+The run asks and hands over from the thread turn, not itself: a run that asked a question posts its report with the
+question, and the report of a run that opened a team chain stays, whatever its final text. A job without a thread gets
+its first post from the run's report, and a scheduled digest or a routine's regular report stays its own post each
+time. Agents read the rule in the generated agent-room rules ("One job, one thread") and in the `agent-bot-edit`,
+`agent-scheduler`, `privos-team` and `privos-chat` skills of the sandbox repository.
+
 ## Observe mode and the decision gate
 
 Why: a new routine posts on every match before its playbook is right, and a hot-room or keyword trigger starts a model

@@ -6,6 +6,19 @@ This document tracks significant features, improvements, and bug fixes released 
 
 ---
 
+## 2026-12-31
+
+### Agents keep a job in the thread where it started (not released)
+
+**Summary:** Text only, no hub change. An agent room's Work board shows one card per thread, and agents turned one job
+into several cards by following up in a new post per routine run or in whichever thread a person answered. The generated
+agent-room rules gain the line "One job, one thread", and four skills name the calls: a reply inside a thread
+(`chat.sendMessage` with `tmid`), a turn in an existing thread (`bot.js open-thread --anchor`, the thread's root message
+id only, and never while a question is open there, which the card's `tag: question` tells), and the list of open awaits,
+so that an agent never keeps two for the same wait. `privos-chat` no longer calls `--reply-to` a thread reply: it is a
+quote in the room timeline. Not released: privos-sandbox PR #522, open against `develop`.
+Docs: [Agent Routines](./agent-system/agent-routines.md#a-run-that-follows-up-on-a-job).
+
 ## 2026-12-05
 
 ### Knowledge spaces on by default (not released)
