@@ -308,7 +308,10 @@ The agent tells an open question from the Work board: the thread's card has `tag
 `server/services/agent-work-board/derive-work-board.ts` sets while the session's `pendingQuestion` is live. The
 message field `agentQuestion` does not serve for this: a credential request and a question shown only by its button
 carry none, and an expired trigger question keeps it. When the board cannot be read or has no card for the thread, the
-agent treats the question as open.
+agent treats the question as open. One gap remains: a card a person moved by hand after the question was asked shows
+its new column without the tag until the thread's next turn (`applyBoardMove`), while the question is still pending.
+The skill text tells the agent to treat a question it asked in a thread turn, and nobody answered since, as open
+whatever the card shows.
 
 The run asks and hands over from the thread turn, not itself: a run that asked a question posts its report with the
 question, and the report of a run that opened a team chain stays, whatever its final text. A job without a thread gets
