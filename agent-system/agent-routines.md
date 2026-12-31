@@ -292,13 +292,26 @@ that thread and ends with `NO_REPORT`:
   message. The reply lands in the thread; when the turn asks a question, the room timeline lists that reply with its
   button until the question is answered.
 - **A question is still open there.** The run posts a plain reply (`chat.sendMessage` with `message.tmid`), and only
-  when a reminder is due. A prompt sent with `open-thread` into a thread with a pending question starts no new turn:
-  the hub takes it as the answer to that question (`handlePendingQuestionThreadReply` in
-  `app/agent-chat/server/thread-question-relay.ts`), so the question closes with the agent's own text. The one proper
-  use of this is passing on the person's own answer, given somewhere else, word for word. Two kinds of question do not
-  close this way. A question a routine run asked itself (`pendingQuestion.trigger`) takes an answer only from the
-  agent's owner or an administrator, so a prompt an ordinary agent sends as itself runs as an ordinary turn and the
-  box stays; a super agent's call acts for its owner. A prompt sent while a credential request is pending is dropped.
+  when a reminder is due. Only a person answers a question: `open-thread` into a thread with a pending question starts
+  no turn and stores nothing. The hub refuses the call with `error-thread-question-open`. (Before that guard the hub
+  took the prompt as the answer of the person the call ran as, so the question closed with the agent's own text.)
+- **The person answered that question somewhere else in the room.** The agent passes their message on, from the
+  turn that message started: `bot.js open-thread --room <agent room> --anchor <thread root message id>
+  --answer-from <id of their message>` (`agents.openRoomThread` with `anchorMessageId` and `answerMessageId`, and
+  no prompt). The hub reads the message, stores its text as its author's answer (`answerThreadQuestionFromMessage`
+  in `app/agent-chat/server/thread-question-relay.ts`) and the paused turn goes on; no new turn starts. A routine
+  run cannot do this. The hub takes a passed-on answer only from a turn its author started themselves, while
+  nothing else runs in the agent's session (`error-answer-needs-own-turn` otherwise). Every thread of a room shares
+  that session. The turn that asked the question is not counted, because it waits for this answer; a turn that
+  waits on another question counts until its stored deadline has passed, usually within about 17 minutes of asking.
+  The owner's messages are passed on only from a turn the hub counts as the owner's own, which a turn that goes on
+  after a routine run's question was answered is not, and a super agent passes on its owner's messages only. The
+  reason: what other people wrote can steer a trigger run or a team wake, and the answer resumes the paused turn
+  with its author's rights. The message must be a chat message the person typed in that room after the question was
+  asked. Questions asked together, a question a routine run asked itself (`pendingQuestion.trigger`) when the
+  author is not the agent's owner or an administrator, and a credential request are not answered this way. On a
+  refusal nothing changes in the thread, and the agent asks the person there to answer in the question box. Whether
+  the message answers the question stays the agent's judgement.
 - **The anchor is the thread's root message.** A reply's id starts a second thread, and an id the room does not have
   makes the hub post a new anchor message. Either one is a second card.
 - **One call at a time.** The route answers success as soon as the hub accepts the call. A second call for the same
